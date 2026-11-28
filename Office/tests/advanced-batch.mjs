@@ -140,3 +140,28 @@ console.log('Advanced batch scheduler tests passed');
  await retrySelected(interrupted,[],async()=>{cancelRetry=true;return [0]},s=>s.run(),()=>cancelRetry);
  assert.deepEqual(statuses(interrupted),['failed']);
  console.log('Selective retry tests passed');
+
+ // Regression: discarded staged copies must never remain successful in counters.
+ const abortSource=batch.match(/function batchAbortRows\(rows\)\{[^\n]+\}/)?.[0];
+ assert.ok(abortSource);
+ let rendered;
+ const abort=vm.runInNewContext(abortSource+'\nbatchAbortRows',{tr:s=>s,batchRender:rows=>{rendered=rows}});
+ const aborted=[{status:'Copia verificata',jobState:'success'},{status:'Pronto',jobState:'pending'},{status:'Errore',jobState:'failed'},{status:'Escluso',jobState:'failed'}];
+ abort(aborted);
+ assert.equal(rendered,aborted);
+ assert.deepEqual(aborted.map(r=>r.jobState),['cancelled','cancelled','failed','failed']);
+ assert.equal(count(aborted).success,0);
+ assert.equal(count(aborted).percent,100);
+ assert.ok(batch.includes("r.jobState='failed';r.error=tr(direct?"));
+ // Retry after a successful pause/resume must not repeat completed jobs.
+ const combinedVisits=[];
+ let combinedCtl,combinedSignal,combinedAttempt=0;
+ const combinedGate=new Promise(resolve=>{combinedSignal=resolve});
+ const combined=create([0,1,2],async id=>{combinedVisits.push(id);if(id===0)combinedCtl.toggle();if(id===1&&combinedAttempt++===0)throw Error('retry')});
+ combinedCtl=controller(combined,state=>{if(state==='paused')combinedSignal()});
+ const combinedRun=combinedCtl.run();
+ await combinedGate;combinedCtl.toggle();await combinedRun;
+ assert.equal(combined.retryFailed([1]),true);await combined.run();
+ assert.deepEqual(combinedVisits,[0,1,2,1]);
+ assert.deepEqual(statuses(combined),['success','success','success']);
+ console.log('Combined Smart Batch regression tests passed');
