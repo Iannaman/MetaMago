@@ -19,3 +19,5 @@ jobs:
           node-version: '22'
       - name: Test Advanced Batch Engine
         run: node Office/tests/advanced-batch.mjs
+      - name: Test Access Control Engine
+        run: node Office/tests/access-control.mjs
