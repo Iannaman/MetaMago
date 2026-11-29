@@ -182,3 +182,15 @@ console.log('Advanced batch scheduler tests passed');
  assert.equal(lookup('batchAuthors').value,'');
  assert.equal(lookup('batchAuthorMode').value,'keep');
  console.log('Batch preset privacy and restore tests passed');
+
+ const totalsSource=batch.match(/function batchPrivacyTotals\(rows\)\{[^\n]+\}/)?.[0];
+ assert.ok(totalsSource);
+ const totals=vm.runInNewContext(totalsSource+'\nbatchPrivacyTotals');
+ const snap=(pairs,partial=false)=>({partial,findings:pairs.map(([key,status])=>({key,status}))});
+ const pair={jobState:'success',privacyBefore:snap([['author','present'],['title','present'],['other','absent']]),privacyAfter:snap([['author','absent'],['title','unknown'],['other','present']],true)};
+ const aggregate=totals([pair,{...pair,jobState:'failed'},{...pair,jobState:'cancelled'},{jobState:'success'}]);
+ assert.deepEqual(JSON.parse(JSON.stringify(aggregate)),{paired:1,unpaired:3,before:2,after:1,unknown:1,partial:1,removed:1,added:1});
+ assert.equal(totals([{...pair,privacyAfter:snap([],true)}]).removed,0);
+ assert.equal(totals([]).paired,0);
+ assert.ok(batch.includes('await batchPrivacySnapshot(result,null,ext)'));
+ console.log('Aggregate privacy comparison tests passed');
