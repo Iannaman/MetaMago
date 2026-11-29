@@ -97,6 +97,8 @@ jobs:
         run: node Office/tests/protection.mjs
       - name: Test Protection Detection Engine
         run: node Office/tests/protection-detection.mjs
+      - name: Test Smart Protection Manager
+        run: node Office/tests/protection-manager.mjs
       - name: Test Unified Operation Plan
         run: node Office/tests/operation-plan.mjs
       - name: Test Unified Workspace UI
