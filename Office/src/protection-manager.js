@@ -1,11 +1,13 @@
 // Independent read-only panel: no retained document bytes, passwords or export.
 const protectionLabels={encrypted:'Cifratura',signature:'Indicatori di firma digitale',irm:'Indicatori di protezione aziendale',final:'Contrassegnato come finale',editRestriction:'Restrizioni di modifica',writeRestriction:'Restrizioni di scrittura',worksheetProtection:'Protezione fogli',workbookProtection:'Protezione struttura',printRestriction:'Restrizioni di stampa',copyRestriction:'Restrizioni di copia'};
 const protectionStates={present:'Presente',absent:'Non rilevata',unknown:'Non conclusivo'};
-function clearProtectionManager(){ $('protectionFile').value='';$('protectionName').textContent='';$('protectionFindings').replaceChildren();$('protectionResult').hidden=true;$('protectionStatus').textContent=''; }
+function clearProtectionManager(){ $('protectionFile').value='';$('protectionName').textContent='';$('protectionSummary').textContent='';$('protectionFindings').replaceChildren();$('protectionResult').hidden=true;$('protectionStatus').textContent=''; }
 function renderProtectionManager(file,result){
  $('protectionName').textContent=file.name+' · '+result.format;
  for(const f of result.findings){const card=document.createElement('article'),h=document.createElement('h3'),p=document.createElement('p');card.className='finding';card.dataset.status=f.status;card.dataset.finding=f.key;h.textContent=tr(protectionLabels[f.key]||f.key);p.className='finding-state';p.textContent=tr(protectionStates[f.status]);card.append(h,p);$('protectionFindings').append(card)}
- const advice=result.reason==='password-required'?'Password di apertura richiesta. Usa l’Inspector PDF per un controllo autorizzato.':result.reason==='compound-container'?'Contenitore Office non analizzabile: possibile cifratura o formato precedente.':result.partial?'Analisi non conclusiva: verifica nel programma originale.':'Controlli mirati completati. Verifica le protezioni nel programma originale.';
+ const counts={present:0,absent:0,unknown:0};for(const f of result.findings)counts[f.status]++;
+ $('protectionSummary').textContent=tr('Presenti')+': '+counts.present+' · '+tr('Non rilevate')+': '+counts.absent+' · '+tr('Non conclusive')+': '+counts.unknown;
+ const advice=result.reason==='unsupported-format'?'Formato non supportato.':result.reason==='size-limit'?'File vuoto o superiore al limite consentito.':result.reason==='password-required'?'Password di apertura richiesta. Usa l’Inspector PDF per un controllo autorizzato.':result.reason==='compound-container'?'Contenitore Office non analizzabile: possibile cifratura o formato precedente.':result.partial?'Analisi non conclusiva: verifica nel programma originale.':'Controlli mirati completati. Verifica le protezioni nel programma originale.';
  $('protectionStatus').textContent=tr(advice)+' '+tr('Nessun documento modificato.');
  $('protectionResult').hidden=false;$('protectionName').focus();
 }
