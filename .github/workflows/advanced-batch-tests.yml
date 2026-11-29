@@ -1,17 +1,8 @@
 name: Advanced Batch tests
 on:
   push:
-    branches:
-      - feature/3.6.0-advanced-batch
-    paths:
-      - 'Office/src/advanced-batch.js'
-      - 'Office/tests/advanced-batch.mjs'
-      - '.github/workflows/advanced-batch-tests.yml'
+    branches: [main]
   pull_request:
-    paths:
-      - 'Office/src/advanced-batch.js'
-      - 'Office/tests/advanced-batch.mjs'
-      - '.github/workflows/advanced-batch-tests.yml'
   workflow_dispatch:
 permissions:
   contents: read
@@ -21,6 +12,8 @@ jobs:
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v5
         with:
           node-version: '22'
