@@ -53,6 +53,20 @@ try{
  await id('contactName').fill('Online Example');
  await id('addContact').click();
  assert.equal(await page.evaluate(()=>window.storageTouches),0);
+ // Exercise preset controls with all persistent storage methods forbidden.
+ await page.evaluate(()=>goView('batch',{focus:false}));
+ await page.getByRole('textbox',{name:'Nome preset',exact:true}).fill('Privacy test');
+ await id('batchPrivacyOffice').check();
+ await page.getByRole('button',{name:'Salva preset',exact:true}).click();
+ const presetSelect=page.getByRole('combobox',{name:'Preset batch',exact:true});
+ assert.equal(await presetSelect.inputValue(),'Privacy test');
+ await id('batchPrivacyOffice').uncheck();
+ await page.getByRole('button',{name:'Applica preset',exact:true}).click();
+ assert.equal(await id('batchPrivacyOffice').isChecked(),true);
+ assert.equal(await page.evaluate(()=>window.storageTouches),0);
+ await page.getByRole('button',{name:'Elimina preset',exact:true}).click();
+ assert.equal(await presetSelect.locator('option').count(),0);
+ assert.equal(await page.evaluate(()=>window.storageTouches),0);
  await page.waitForLoadState('networkidle');
  const baseline=requests.length,httpBaseline=httpRequests.length;
  // Once loaded, the actual document processing also works with network disabled.

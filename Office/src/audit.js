@@ -68,9 +68,24 @@ function inspectionReport(){
  const m=getNamingModel($('inspectModel').value);if(m){const result=evaluateModel(m,ext,meta.values,privacy);rows.push([tr('Modello documentale'),m.name,'','',result.applicable?'':tr('Modello non applicabile al formato.')]);for(const c of result.checks)rows.push([m.name,c.label,'','',tr({pass:'Superato',fail:'Da verificare',unknown:'Non conclusivo',na:'Non applicabile'}[c.status])])}
  return {title:tr('Report Inspector'),rows};
 }
-function clearBatchAudit(){batchAudit=null;$('batchReport').hidden=true;$('batchReportLabel').textContent=''}
-function storeBatchAudit(rows,phase){
- const preview=phase==='preview';batchAudit={title:tr(preview?'Report anteprima batch':'Report esito batch'),rows:rows.flatMap(r=>[[tr('Documento'),r.file.name,r.name||'',r.error||'',r.status],...(r.auditChanges||[]).map(c=>[r.file.name,c.label,c.before,c.after,preview?tr('Proposta'):r.status]),...(r.preflight||[]).map(v=>[r.file.name,tr('Controlli privacy dell’originale'),v,'',tr('Da verificare')])])};$('batchReportLabel').textContent=tr(preview?'Anteprima: modifiche proposte, non eseguite.':'Esito elaborazione: controlla i singoli stati.');$('batchReport').hidden=false;
+// The summary is an allowlist of counts and fixed labels, not a redacted copy of raw audit data.
+// Like batchAudit, this state must be hoisted: refreshModels can clear it before this section executes.
+var batchSummaryAudit=null;
+function batchSummaryReport(rows,phase,preflight){
+ const preview=phase==='preview',count=status=>rows.filter(r=>r.status===tr(status)).length;
+ const resultRows=[[tr('Batch'),tr('Documenti selezionati'),'',String(rows.length),'']];
+ const add=(section,label,n)=>resultRows.push([tr(section),tr(label),'',String(n),'']);
+ if(preview){add('Batch','Pronti',count('Pronto'));add('Batch','Esclusi',count('Escluso'));add('Batch','Invariati',count('Nessuna modifica necessaria'));resultRows.push([tr('Batch'),tr('Stato'),'','',tr('Anteprima: modifiche proposte, non eseguite.')])}
+ else{add('Batch','Copie verificate',phase==='completed'?rows.filter(r=>r.jobState==='success'&&r.status===tr('Copia verificata')).length:0);add('Batch','Errori',count('Errore'));add('Batch','Esclusi',count('Escluso'));add('Batch','Invariati',count('Nessuna modifica necessaria'));add('Batch','Interrotti',count('Interrotto'))}
+ if(!preview&&preflight){const p=batchPrivacyTotals(phase==='completed'?rows:rows.map(()=>({})));add('Privacy Inspector','Documenti confrontati',p.paired);add('Privacy Inspector','Non confrontati',p.unpaired);add('Privacy Inspector','Analisi parziali',p.partial);if(p.paired){resultRows.push(['Privacy Inspector',tr('Rilevazioni'),String(p.before),String(p.after),'']);add('Privacy Inspector','Rimosse',p.removed);add('Privacy Inspector','Aggiunte',p.added);add('Privacy Inspector','Non verificabili',p.unknown)}else resultRows.push(['Privacy Inspector',tr('Confronto privacy prima / dopo'),'','',tr('Nessun documento confrontabile')])}
+ else resultRows.push(['Privacy Inspector',tr('Confronto privacy prima / dopo'),'','',tr(preview?'Anteprima: modifiche proposte, non eseguite.':'Controllo privacy non attivato')]);
+ return {title:tr(preview?'Report sintetico anteprima batch':'Report sintetico esito batch'),rows:resultRows};
+}
+function batchSummaryControls(){for(const format of ['csv','html']){const id='batchSummary'+(format==='csv'?'Csv':'Html');if($(id))continue;const button=document.createElement('button');button.type='button';button.id=id;button.textContent=tr('Report sintetico')+' '+format.toUpperCase();button.onclick=()=>exportAudit(batchSummaryAudit,format,'MetaMago-batch-sintesi');$('batchReport').append(button)}}
+function clearBatchAudit(){batchSummaryAudit=null;batchAudit=null;$('batchReport').hidden=true;$('batchReportLabel').textContent=''}
+function storeBatchAudit(rows,phase,preflight=false){
+ batchSummaryAudit=batchSummaryReport(rows,phase,preflight);batchSummaryControls();
+ const preview=phase==='preview';batchAudit={title:tr(preview?'Report anteprima batch':'Report esito batch'),rows:rows.flatMap(r=>[[tr('Documento'),r.file.name,r.name||'',r.error||'',r.status],...(r.auditChanges||[]).map(c=>[r.file.name,c.label,c.before,c.after,preview?tr('Proposta'):r.status]),...(r.preflight||[]).map(v=>[r.file.name,tr('Controlli privacy dell’originale'),v,'',tr('Da verificare')])])};batchAudit.rows.push(...batchSummaryAudit.rows);$('batchReportLabel').textContent=tr(preview?'Anteprima: modifiche proposte, non eseguite.':'Esito elaborazione: controlla i singoli stati.');$('batchReport').hidden=false;
 }
 for(const format of ['csv','html']){
  const suffix=format==='csv'?'Csv':'Html';

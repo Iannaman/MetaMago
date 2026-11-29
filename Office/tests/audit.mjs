@@ -47,12 +47,27 @@ try{
  await id('completion').waitFor({state:'visible'});const single=await exported('saveReportCsv','MetaMago-modifiche.csv');assert.match(single,/Audit saved title/);assert.match(single,/Copia verificata/);
  await id('navAudit').click();await id('auditOriginal').click();await id('auditCopy').click();await id('auditRun').click();await page.waitForFunction(()=>!document.querySelector('#auditResult').hidden&&!document.querySelector('#auditRun').disabled);
  assert.match(await id('auditRows').textContent(),/Audit saved title/);
- await id('navBatch').click();await id('batchFiles').setInputFiles([fixture('docx'),fixture('xlsx')]);await id('batchAuthorMode').selectOption('replace');await id('batchAuthors').fill('Audit Test');
+ await id('navBatch').click();await id('batchFiles').setInputFiles([fixture('docx'),fixture('xlsx')]);await id('batchAuthorMode').selectOption('replace');await id('batchAuthors').fill('Audit Test');await id('batchPreflight').check();
  await id('batchPreview').click();await page.waitForFunction(()=>!document.querySelector('#batchRun').disabled&&!document.querySelector('#batchReport').hidden&&!document.querySelector('#batchControls').disabled);
  const preview=await exported('batchReportCsv','MetaMago-batch.csv');assert.match(preview,/Report anteprima batch/);assert.match(preview,/Proposta/);
+ const summaryPreviewCsv=await exported('batchSummaryCsv','MetaMago-batch-sintesi.csv');
+ assert.match(summaryPreviewCsv,/Report sintetico anteprima batch/);
+ assert.ok(!summaryPreviewCsv.includes('Prova.docx')&&!summaryPreviewCsv.includes('Audit Test'));
+ assert.ok(!summaryPreviewCsv.includes('Copie verificate'));
+
  await Promise.all([page.waitForEvent('download'),id('batchRun').click()]);
  await page.waitForFunction(()=>!document.querySelector('#batchReport').hidden&&!document.querySelector('#batchControls').disabled);
  const result=await exported('batchReportHtml','MetaMago-batch.html');assert.match(result,/Report esito batch/);assert.match(result,/Copia verificata/);
+ const summaryFinalHtml=await exported('batchSummaryHtml','MetaMago-batch-sintesi.html');
+ assert.match(summaryFinalHtml,/Report sintetico esito batch/);
+ assert.match(summaryFinalHtml,/Privacy Inspector/);
+ assert.match(summaryFinalHtml,/Documenti confrontati<\/td><td><\/td><td>2<\/td>/);
+ assert.ok(!summaryFinalHtml.includes('Prova.docx')&&!summaryFinalHtml.includes('Audit Test'));
+ assert.match(result,/Documenti confrontati/);
+ allow=false;let deniedSummary=0;const summaryListener=()=>deniedSummary++;page.on('download',summaryListener);
+ await id('batchSummaryCsv').click();await page.waitForTimeout(200);assert.equal(deniedSummary,0);page.off('download',summaryListener);allow=true;
+ await id('batchClear').click();assert.equal(await id('batchReport').isVisible(),false);
+
  await id('navAudit').click();await page.setViewportSize({width:375,height:800});assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'mobile overflow');
  assert.deepEqual(errors,[]);
  console.log('PASS comparison, filter, escaped CSV/HTML, explicit exports, Inspector, verified copy, batch preview/result and mobile');

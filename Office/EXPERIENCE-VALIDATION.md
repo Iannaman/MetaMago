@@ -1,4 +1,4 @@
-# MetaMago 3.5.0 — Privacy Inspector 2.0 Edition: acceptance checklist
+# MetaMago 3.6.0 — Advanced Batch Edition: acceptance checklist
 
 Candidate until all applicable CI jobs and manual acceptance tests have passed.
 
@@ -64,3 +64,10 @@ Recruit at least five novice or occasional users and five experienced users; use
 ## Boundaries
 
 Metadata cleanup does not anonymise all text, images, comments, macros, or embedded objects. Inspection does not certify authenticity, legal compliance or absence of sensitive data. Automatic tests are not a substitute for real Office or accessibility acceptance. No document is automatically rewritten or downloaded by a preset.
+
+## Advanced Batch 3.6.0 — release gates
+
+- Automated: sequential execution, retry isolation, pause/resume, cancellation, counters, storage-free presets, aggregate privacy and report exports; DOM allocation benchmark.
+- Manual (pending): Windows/Edge managed environment, Word/Excel/PowerPoint copies and mixed PDF batch, original hashes, pause/resume and selective retry, cancellation during ZIP, duplicate names, report consent and privacy summary, Italian/English and keyboard navigation.
+- Manual (pending): measured peak process memory and elapsed time on representative mixed batches (10 and 100 documents), with machine/browser and input sizes recorded. Do not equate node allocation reduction with process RAM savings.
+- Gate: all CI jobs on versioned candidate must pass; manual results recorded before stable release; no merge or deployment without approval.
