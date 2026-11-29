@@ -221,3 +221,17 @@ console.log('Advanced batch scheduler tests passed');
  assert.equal(reportRow(summaryFailed,'Rimosse'),undefined);
  assert.equal(reportRow(summaryReport([secretRow],'completed',false),'Rilevazioni'),undefined);
  console.log('Batch summary report privacy and phase tests passed');
+
+ // Regression: the bundled classic script can call clearBatchAudit before audit.js
+ // initializes its state (refreshModels -> batchInvalidate -> clearBatchAudit).
+ const earlyAuditElements=new Map();
+ const earlyAuditLookup=id=>{if(!earlyAuditElements.has(id))earlyAuditElements.set(id,{});return earlyAuditElements.get(id)};
+ const earlyAuditContext=vm.createContext({tr:x=>x,$:earlyAuditLookup,busy:false,state:null,lastResult:null});
+ vm.runInContext('clearBatchAudit();\n'+auditSource,earlyAuditContext);
+ assert.equal(earlyAuditElements.get('batchReport').hidden,true);
+ assert.equal(vm.runInContext('batchSummaryAudit',earlyAuditContext),null);
+ assert.equal(vm.runInContext('batchAudit',earlyAuditContext),null);
+ vm.runInContext('batchSummaryAudit={rows:[]};batchAudit={rows:[]};clearBatchAudit();',earlyAuditContext);
+ assert.equal(vm.runInContext('batchSummaryAudit',earlyAuditContext),null);
+ assert.equal(vm.runInContext('batchAudit',earlyAuditContext),null);
+ console.log('Batch report early initialization regression passed');
