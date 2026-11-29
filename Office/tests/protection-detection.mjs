@@ -62,6 +62,27 @@ try{
  assert.equal(get(pdf.locked,'encrypted'),'present');assert.equal(pdf.locked.partial,true);assert.equal(get(pdf.locked,'editRestriction'),'unknown');
  assert.equal(pdf.compound.reason,'compound-container');assert.equal(get(pdf.compound,'encrypted'),'unknown');
  assert.equal(pdf.invalid.partial,true);assert.equal(pdf.unsupported.reason,'unsupported-format');
+ await page.evaluate(()=>goView('inspect'));
+ const input=page.locator('#protectionFile'),status=page.locator('#protectionStatus');
+ for(const ext of ['docx','xlsx','pptx']){
+  await input.setInputFiles(resolve(rootDir,'Test','Prova.'+ext));
+  await page.waitForFunction(()=>!document.querySelector('#protectionChoose').disabled&& !document.querySelector('#protectionResult').hidden);
+  assert.match(await page.locator('#protectionName').textContent(),new RegExp('Prova'));
+  assert.ok(await page.locator('#protectionFindings [data-finding="encrypted"]').count());
+  assert.equal(await page.evaluate(()=>document.activeElement.id),'protectionName');
+ }
+ await input.setInputFiles({name:'invalid.pdf',mimeType:'application/pdf',buffer:Buffer.from([1,2,3])});
+ await page.waitForFunction(()=>!document.querySelector('#protectionChoose').disabled&&!document.querySelector('#protectionResult').hidden);
+ assert.match(await status.textContent(),/non conclusiva/i);
+ assert.equal(await page.locator('#protectionFindings [data-status="present"]').count(),0);
+ await page.locator('#protectionClear').click();
+ assert.equal(await page.locator('#protectionResult').isVisible(),false);
+ assert.equal(await page.locator('#protectionName').textContent(),'');
+ assert.equal(await page.evaluate(()=>document.activeElement.id),'protectionChoose');
+ assert.equal(await status.getAttribute('role'),'status');
+ await page.setViewportSize({width:390,height:844});
+ assert.equal(await page.locator('#protectionChoose').isVisible(),true);
+ assert.equal(await page.locator('#protectionChoose').isEnabled(),true);
  assert.deepEqual(errors,[]);assert.deepEqual(network,[]);assert.deepEqual(downloads,[]);
  console.log('PASS read-only protection indicators, input preservation, unsupported cases and offline execution');
 }finally{await browser.close()}
