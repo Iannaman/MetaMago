@@ -69,7 +69,8 @@ function inspectionReport(){
  return {title:tr('Report Inspector'),rows};
 }
 // The summary is an allowlist of counts and fixed labels, not a redacted copy of raw audit data.
-let batchSummaryAudit=null;
+// Like batchAudit, this state must be hoisted: refreshModels can clear it before this section executes.
+var batchSummaryAudit=null;
 function batchSummaryReport(rows,phase,preflight){
  const preview=phase==='preview',count=status=>rows.filter(r=>r.status===tr(status)).length;
  const resultRows=[[tr('Batch'),tr('Documenti selezionati'),'',String(rows.length),'']];
