@@ -235,3 +235,20 @@ console.log('Advanced batch scheduler tests passed');
  assert.equal(vm.runInContext('batchSummaryAudit',earlyAuditContext),null);
  assert.equal(vm.runInContext('batchAudit',earlyAuditContext),null);
  console.log('Batch report early initialization regression passed');
+
+ // Deterministic DOM allocation benchmark using production renderer.
+ const renderSource=batch.slice(batch.indexOf('const batchRowCache=new WeakMap();'),batch.indexOf('function batchRender(rows)')+batch.slice(batch.indexOf('function batchRender(rows)')).indexOf('\n'));
+ assert.ok(renderSource.includes('function batchRender(rows)'));
+ let allocations=0;
+ function fakeNode(){return {children:[],dataset:{},append(...nodes){this.children.push(...nodes)},insertBefore(node,before){const old=this.children.indexOf(node);if(old>=0)this.children.splice(old,1);const pos=this.children.indexOf(before);this.children.splice(pos<0?this.children.length:pos,0,node);node.remove=()=>{const i=this.children.indexOf(node);if(i>=0)this.children.splice(i,1)}},get lastElementChild(){return this.children.at(-1)}}}
+ const renderBox=fakeNode();
+ const renderer=vm.runInNewContext(renderSource+'\nbatchRender',{tr:x=>x,$:()=>renderBox,document:{createElement(){allocations++;return fakeNode()}}});
+ const benchmarkRows=Array.from({length:100},(_,i)=>({file:{name:'file'+i},jobState:'pending',status:'Pronto'}));
+ renderer(benchmarkRows);const firstAllocations=allocations;assert.equal(firstAllocations,300);
+ const retained=renderBox.children[50];
+ for(const row of benchmarkRows){row.jobState='running';renderer(benchmarkRows);row.jobState='success';renderer(benchmarkRows)}
+ assert.equal(allocations,900);
+ renderer(benchmarkRows);assert.equal(allocations,900);
+ const lastNode=renderBox.children[99];renderer(benchmarkRows.slice(1));assert.equal(renderBox.children.length,99);assert.equal(renderBox.children[98],lastNode);
+ renderer([]);assert.equal(renderBox.children.length,0);
+ console.log('DOM allocation benchmark: '+allocations+' nodes vs '+(201*300)+' full-render baseline');
