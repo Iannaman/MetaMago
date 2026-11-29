@@ -21,3 +21,5 @@ jobs:
         run: node Office/tests/advanced-batch.mjs
       - name: Test Access Control Engine
         run: node Office/tests/access-control.mjs
+      - name: Test Admin Manager cryptography
+        run: node Office/tests/access-admin.mjs
