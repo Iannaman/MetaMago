@@ -1,5 +1,13 @@
 # Changelog
 
+## Office Edition 3.6.0 — Advanced Batch Edition (release candidate)
+- Scheduler sequenziale per anteprima e generazione, stati individuali, contatori, pausa cooperativa e retry selettivo delle copie fallite.
+- Preset batch in memoria fino al ricaricamento, senza password o valori dei metadati.
+- Confronto privacy aggregato opzionale tra originali e copie, con evidenza di analisi parziali e risultati non verificabili.
+- Report CSV/HTML dettagliati estesi e sintetici senza nomi dei file o valori dei metadati.
+- Riutilizzo delle righe DOM invariate e accesso diretto al baseline di retry; benchmark deterministico delle allocazioni grafiche, non misura della RAM del processo.
+- Correzioni di inizializzazione e isolamento dello storage. CI pre-versionamento superata; nuova CI sul commit versionato e accettazione manuale ancora richieste.
+
 ## Office Edition 3.5.0 — Privacy Inspector 2.0 Edition (candidato)
 - Localizzazione degli indizi strutturali Office e PDF: riferimenti tecnici limitati ed espandibili, senza apertura di collegamenti o esecuzione di contenuti.
 - Riepilogo delle categorie con filtri e suggerimenti contestuali, senza punteggio di rischio arbitrario.
