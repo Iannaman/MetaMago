@@ -23,3 +23,5 @@ jobs:
         run: node Office/tests/access-control.mjs
       - name: Test Admin Manager cryptography
         run: node Office/tests/access-admin.mjs
+      - name: Test Employee Activation
+        run: node Office/tests/access-activation.mjs
