@@ -1,9 +1,9 @@
 # MetaMago Access Control — design proposal
 
-Status: design only; no runtime activation or unlock implementation enabled.
+Status: unified application architecture; configured activation staging implemented, document operation gates and PWA integration pending.
 
 ## Deployment
-Community and Enterprise builds share source. Enterprise is served over HTTPS by Apache, with no application backend. Feature flags are an administrative convenience, not a security boundary: public source and client-side code can be modified. Do not rely on activation to protect confidential data or enforce organisational access policies. Use Apache authentication or organisational SSO where actual access control is required.
+One application shell and source tree supports unrestricted default mode and optional configured activation mode on any static HTTPS host, including GitHub Pages and Apache. The configured build currently keeps the workspace inert pending operation gates. No application backend is required. GitHub Pages cannot configure Apache headers; registry freshness is bounded by hosting propagation, browser checks and signed expiry. Do not publish employee registries publicly without organisational approval. Feature flags are an administrative convenience, not a security boundary: public source and client-side code can be modified. Do not rely on activation to protect confidential data or enforce organisational access policies. Use Apache authentication or organisational SSO where actual access control is required.
 
 ## Activation flow
 Generate a random 256-bit installation identifier using Web Crypto, persist only that identifier under a dedicated origin-scoped storage key in Enterprise. Request approval via user-initiated mailto; no automatic mail. Administrator verifies identity separately and imports the request into an offline administrative utility. Publish a signed registry containing SHA-256 identifiers, enabled features and expiry, never names or email addresses. Private signing key stays outside the web root and repository. Use ECDSA P-256/SHA-256 with an explicit versioned envelope and pinned public key. Registry identifiers are pseudonymous, not anonymous; restrict distribution appropriately.
@@ -15,7 +15,7 @@ Verify signature over exact payload bytes before parsing the payload. Reject mal
 1. Pure registry schema and signature verification, synthetic tests for invalid signature, expiry, malformed payload and feature denial.
 2. Offline administrator utility: import/export, approve/revoke, key management and explicit signing; no private key committed or deployed.
 3. Enterprise activation screen and user-initiated email request; isolated storage exception.
-4. Build configuration, Apache cache headers, service-worker exclusion and fail-closed feature gating.
+4. Host-neutral build configuration, optional Apache cache headers, service-worker exclusion and fail-closed feature gating.
 5. Browser tests for activation, revocation, offline failure, storage isolation, accessibility and existing regression suite.
 6. Authorised staging acceptance; no production deployment or release without approval.
 
