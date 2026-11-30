@@ -1,6 +1,6 @@
 'use strict';
 // Only the versioned application shell is cached. Never cache user files, blobs, queries or POSTs.
-const version='@@VERSION@@',scope=self.registration.scope,prefix='MetaMago-shell:'+scope+':',cacheName=prefix+version;
+const version='@@VERSION@@',scope=self.registration.scope,prefix='MetaMago-shell:'+scope+':',cacheName=prefix+version+'@@CONFIG_CACHE@@';
 const names=['index.html','LICENSE.txt','manifest.webmanifest','icon-192.png','icon-512.png'];
 const allowed=new Set(names.map(n=>new URL(n,scope).href)),index=new URL('index.html',scope).href;
 self.addEventListener('install',event=>event.waitUntil((async()=>{
@@ -23,8 +23,9 @@ self.addEventListener('fetch',event=>{
  const req=event.request;if(req.method!=='GET')return;
  const url=new URL(req.url),base=new URL(scope);
  if(url.origin!==base.origin)return;
+ if(url.pathname===new URL('autorizzazioni.json',scope).pathname)return;
  let key=req.url;
- if(req.mode==='navigate'&&(url.pathname===base.pathname||url.pathname===base.pathname+'index.html'))key=index;
+ if(!url.search&&req.mode==='navigate'&&(url.pathname===base.pathname||url.pathname===base.pathname+'index.html'))key=index;
  if(!allowed.has(key))return;
  event.respondWith((async()=>{const cache=await caches.open(cacheName);const saved=await cache.match(key);return saved||fetch(key)})());
 });
