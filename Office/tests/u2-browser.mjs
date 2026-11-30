@@ -1,0 +1,95 @@
+import assert from 'node:assert/strict';
+import {generateKeyPairSync,createHash,sign} from 'node:crypto';
+import {readFile,readdir,mkdtemp,rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join,resolve} from 'node:path';
+import {createServer} from 'node:https';
+import {execFileSync} from 'node:child_process';
+import {chromium} from 'playwright';
+import {buildEnterprise} from '../enterprise-build.mjs';
+const root=resolve('dist/pages'),version=(await readFile('Office/VERSION','utf8')).trim();
+const readDir=async dir=>Object.fromEntries(await Promise.all((await readdir(dir)).map(async n=>[n,await readFile(join(dir,n))])));
+const free=await readDir(root),html=free['index.html'].toString();
+const dir=await mkdtemp(join(tmpdir(),'metamago-u2-'));
+const pair=generateKeyPairSync('ec',{namedCurve:'prime256v1'});
+const config={publicKey:pair.publicKey.export({format:'jwk'}),recipient:'admin@example.invalid'};
+let browser,server;
+try{
+ const builds=[];
+ for(const recipient of [config.recipient,'changed@example.invalid']){
+  await buildEnterprise({html,config:{...config,recipient},dir:join(dir,'build'),version});
+  builds.push(await readDir(join(dir,'build')));
+ }
+ const revision=b=>b['index.html'].toString().match(/<meta name="metamago-shell-revision" content="([a-f0-9]{64})">/)[1];
+ assert.notEqual(revision(builds[0]),revision(builds[1]));
+ execFileSync('openssl',['req','-x509','-newkey','rsa:2048','-nodes','-keyout',join(dir,'key.pem'),'-out',join(dir,'cert.pem'),'-days','1','-subj','/CN=localhost'],{stdio:'ignore'});
+ let phase=0,registry='{}',hits=0;
+ const scopes=['/MetaMago/','/apache/apps/metamago/','/free/','/'];
+ const types={html:'text/html',js:'application/javascript',webmanifest:'application/manifest+json',png:'image/png',txt:'text/plain',json:'application/json'};
+ server=createServer({key:await readFile(join(dir,'key.pem')),cert:await readFile(join(dir,'cert.pem'))},(req,res)=>{
+  const pathname=new URL(req.url,'https://localhost').pathname;
+  const scope=scopes.find(s=>pathname.startsWith(s)),name=pathname.slice(scope.length)||'index.html';
+  const files=scope==='/free/'?free:builds[phase];
+  res.setHeader('Cache-Control','no-store');
+  res.setHeader('Content-Type',types[name.split('.').pop()]||'text/plain');
+  if(name==='autorizzazioni.json'){hits++;res.end(registry);return}
+  if(!Object.hasOwn(files,name)){res.writeHead(404).end();return}
+  res.end(files[name]);
+ });
+ await new Promise(r=>server.listen(0,'127.0.0.1',r));
+ const origin='https://localhost:'+server.address().port;
+ browser=await chromium.launch({args:['--ignore-certificate-errors']});
+ const ctx=await browser.newContext({ignoreHTTPSErrors:true});
+ const status=p=>p.locator('#enterpriseActivation [role=status]');
+ const check=async(p,expected)=>{await p.getByRole('button',{name:'Verifica autorizzazione'}).click();await p.waitForFunction(e=>document.querySelector('#enterpriseActivation [role=status]')?.textContent===e,expected)};
+ const identity=()=>new Promise(resolve=>{
+  const c=new MessageChannel(),timer=setTimeout(()=>resolve(null),2000);
+  c.port1.onmessage=e=>{clearTimeout(timer);c.port1.close();resolve(e.data)};
+  navigator.serviceWorker.controller.postMessage({type:'METAMAGO_VERSION'},[c.port2]);
+ });
+ const signed=(token,enabled)=>{
+  const now=Date.now(),payload=Buffer.from(JSON.stringify({version:1,issuedAt:new Date(now).toISOString(),expiresAt:new Date(now+86400000).toISOString(),users:[{tokenHash:createHash('sha256').update(Buffer.from(token,'base64url')).digest('base64url'),enabled,expiresAt:new Date(now+3600000).toISOString(),features:['unlock']}]}));
+  return JSON.stringify({version:1,payload:payload.toString('base64url'),signature:sign('sha256',payload,{key:pair.privateKey,dsaEncoding:'ieee-p1363'}).toString('base64url')});
+ };
+ const cachedRegistry=()=>caches.keys().then(async keys=>{for(const k of keys){for(const req of await (await caches.open(k)).keys())if(new URL(req.url).pathname.endsWith('/autorizzazioni.json'))return true}return false});
+ const freePage=await ctx.newPage();await freePage.goto(origin+'/free/');await freePage.waitForFunction(()=>!!navigator.serviceWorker.controller);
+ assert.equal(await freePage.locator('#enterpriseActivation').count(),0);
+ assert.equal(await freePage.locator('#mainContent').getAttribute('inert'),null);
+ const freeKey='MetaMago-shell:'+origin+'/free/:'+version;
+ await freePage.evaluate(()=>caches.open('unrelated-u2'));
+ for(const scope of ['/MetaMago/','/apache/apps/metamago/','/']){
+  phase=0;registry='{}';
+  const p=await ctx.newPage();await p.goto(origin+scope);await p.waitForFunction(()=>!!navigator.serviceWorker.controller);
+  await p.locator('#enterpriseActivation output').waitFor();
+  const token=await p.locator('#enterpriseActivation output').textContent();
+  assert.match(token,/^[A-Za-z0-9_-]{43}$/);
+  assert.deepEqual(await p.evaluate(identity),{version,revision:revision(builds[0])});
+  assert.equal(await p.locator('#mainContent').getAttribute('inert'),'');
+  registry=signed(token,true);const before=hits;
+  await check(p,'Autorizzazione verificata');assert.ok(hits>before);
+  assert.equal(await p.locator('#mainContent').isVisible(),false);
+  registry=signed(token,false);await check(p,'Autorizzazione non disponibile: revoked');
+  assert.equal(await p.evaluate(cachedRegistry),false);
+  registry=signed(token,true);await check(p,'Autorizzazione verificata');
+  await ctx.setOffline(true);await check(p,'Autorizzazione non disponibile: unavailable');
+  await p.reload();await p.waitForFunction(()=>document.querySelector('#enterpriseActivation [role=status]')?.textContent==='Autorizzazione non disponibile: unavailable');
+  await freePage.reload();assert.equal(await freePage.locator('#editionTag').textContent(),'v'+version);
+  await ctx.setOffline(false);
+  phase=1;
+  await p.evaluate(async()=>{const r=await navigator.serviceWorker.getRegistration();await r.update()});
+  await p.waitForFunction(async()=>!!(await navigator.serviceWorker.getRegistration())?.waiting);
+  await p.evaluate(async()=>{const r=await navigator.serviceWorker.getRegistration();r.waiting.postMessage({type:'METAMAGO_ACTIVATE'})});
+  await p.waitForFunction(async rev=>{const c=navigator.serviceWorker.controller;if(!c)return false;return new Promise(resolve=>{const m=new MessageChannel(),t=setTimeout(()=>resolve(false),1000);m.port1.onmessage=e=>{clearTimeout(t);m.port1.close();resolve(e.data?.revision===rev)};c.postMessage({type:'METAMAGO_VERSION'},[m.port2])})},revision(builds[1]));
+  await p.reload();
+  assert.equal(await p.locator('meta[name=metamago-shell-revision]').getAttribute('content'),revision(builds[1]));
+  assert.deepEqual(await p.evaluate(identity),{version,revision:revision(builds[1])});
+  const keys=await p.evaluate(()=>caches.keys());
+  assert.ok(keys.includes(freeKey));assert.ok(keys.includes('unrelated-u2'));
+  assert.ok(keys.includes('MetaMago-shell:'+origin+scope+':'+version+':'+revision(builds[1])));
+  assert.ok(!keys.includes('MetaMago-shell:'+origin+scope+':'+version+':'+revision(builds[0])));
+  assert.equal(await p.evaluate(cachedRegistry),false);
+  await p.close();
+ }
+ assert.equal(await freePage.evaluate(()=>localStorage.getItem('metamago.enterprise.installation.v1')!==null),true,'same-origin storage is shared; free mode must not consume it');
+ console.log('PASS U2 HTTPS root, Pages and Apache paths, same-version controller, revocation, offline and cache isolation');
+}finally{if(browser)await browser.close();if(server)await new Promise(r=>server.close(r));await rm(dir,{recursive:true,force:true})}
