@@ -18,7 +18,10 @@ try{
  const manifest=JSON.parse(await readFile(join(dir,'manifest.webmanifest'),'utf8'));
  assert.equal(manifest.scope,'./');assert.equal(manifest.start_url,'./');
  const worker=await readFile(join(dir,'sw.js'),'utf8');
- assert.ok(worker.includes(createHash('sha256').update(page).digest('hex')));
+ const marker=page.match(/<meta name="metamago-shell-revision" content="([a-f0-9]{64})">/);
+ assert.ok(marker,'shell revision marker missing');
+ assert.equal(marker[1],createHash('sha256').update(page.replace(marker[0],'')).digest('hex'));
+ assert.ok(worker.includes("revision=':"+marker[1]+"'"),'worker revision must match page');
  assert.ok(worker.includes("new URL('autorizzazioni.json',scope).pathname"));
  const script=page.match(/<script>([\s\S]*)<\/script>/)[1];
  assert.ok(page.includes("'sha256-"+createHash('sha256').update(script).digest('base64')+"'"));
