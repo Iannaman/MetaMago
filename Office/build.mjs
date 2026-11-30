@@ -53,6 +53,13 @@ const html=template.replace(/@@([A-Z_]+)@@/g,(m,k)=>{if(!Object.hasOwn(tokens,k)
 if(/@@[A-Z_]+@@/.test(html))throw Error('Unexpanded build token');
 const standalone=resolve(office,'MetaMago-Office.html');
 const args=process.argv.slice(2);
+if(args[0]==='--enterprise'){
+ if(args.length!==2)throw Error('Usage: node Office/build.mjs --enterprise <config.json>');
+ const {buildEnterprise}=await import('./enterprise-build.mjs');
+ await buildEnterprise({html,config:JSON.parse(await readFile(resolve(args[1]),'utf8')),dir:resolve(root,'dist','enterprise')});
+ console.log('Built Enterprise staging distribution');
+ process.exit(0);
+}
 if(args.some(x=>!['--check','--pages'].includes(x)))throw Error('Usage: node Office/build.mjs [--check] [--pages]');
 if(args.includes('--check')||args.includes('--pages')){
  if((await readFile(standalone,'utf8'))!==html)throw Error('Standalone HTML out of date: install pinned dependencies and run node Office/build.mjs');
