@@ -25,3 +25,5 @@ jobs:
         run: node Office/tests/access-admin.mjs
       - name: Test Employee Activation
         run: node Office/tests/access-activation.mjs
+      - name: Test Enterprise build isolation
+        run: node Office/tests/enterprise-build.mjs
