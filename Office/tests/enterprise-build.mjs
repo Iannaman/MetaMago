@@ -1,0 +1,23 @@
+import assert from 'node:assert/strict';
+import {generateKeyPairSync,createHash} from 'node:crypto';
+import {mkdtemp,readFile,readdir,rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {validateEnterpriseConfig,buildEnterprise} from '../enterprise-build.mjs';
+const {publicKey,privateKey}=generateKeyPairSync('ec',{namedCurve:'prime256v1'});
+const config={publicKey:publicKey.export({format:'jwk'}),recipient:'admin@example.invalid'};
+assert.deepEqual(validateEnterpriseConfig(config),config);
+for(const invalid of [{...config,extra:true},{...config,recipient:'a@b.it?bcc=x'},{...config,publicKey:privateKey.export({format:'jwk'})},{...config,publicKey:{...config.publicKey,x:'A'.repeat(43)}},{...config,publicKey:{...config.publicKey,crv:'P-384'}}])assert.throws(()=>validateEnterpriseConfig(invalid));
+const dir=await mkdtemp(join(tmpdir(),'metamago-enterprise-'));
+try{
+ const html="Community connect-src 'none'";
+ await buildEnterprise({html,config,dir});
+ assert.deepEqual((await readdir(dir)).sort(),['LICENSE.txt','index.html']);
+ const page=await readFile(join(dir,'index.html'),'utf8');
+ assert.ok(page.includes('MetaMago Enterprise'));assert.ok(!page.includes('Community connect-src'));assert.ok(!page.includes(privateKey.export({format:'jwk'}).d));
+ const script=page.match(/<script>([\s\S]*)<\/script>/)[1];
+ assert.ok(page.includes("'sha256-"+createHash('sha256').update(script).digest('base64')+"'"));
+ await buildEnterprise({html,config,dir});assert.equal(await readFile(join(dir,'index.html'),'utf8'),page);
+ await assert.rejects(buildEnterprise({html,config:{},dir}));assert.equal(await readFile(join(dir,'index.html'),'utf8'),page);
+}finally{await rm(dir,{recursive:true,force:true})}
+console.log('PASS Enterprise staging configuration and output isolation');
