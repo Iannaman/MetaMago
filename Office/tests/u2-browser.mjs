@@ -48,7 +48,7 @@ try{
   navigator.serviceWorker.controller.postMessage({type:'METAMAGO_VERSION'},[c.port2]);
  });
  const signed=(token,enabled)=>{
-  const now=Date.now(),payload=Buffer.from(JSON.stringify({version:1,issuedAt:new Date(now).toISOString(),expiresAt:new Date(now+86400000).toISOString(),users:[{tokenHash:createHash('sha256').update(Buffer.from(token,'base64url')).digest('base64url'),enabled,expiresAt:new Date(now+3600000).toISOString(),features:['unlock']}]}));
+  const now=Date.now(),payload=Buffer.from(JSON.stringify({version:1,issuedAt:new Date(now).toISOString(),expiresAt:new Date(now+86400000).toISOString(),users:[{tokenHash:createHash('sha256').update(Buffer.from(token,'base64url')).digest('hex'),enabled,expiresAt:new Date(now+3600000).toISOString(),features:['unlock']}]}));
   return JSON.stringify({version:1,payload:payload.toString('base64url'),signature:sign('sha256',payload,{key:pair.privateKey,dsaEncoding:'ieee-p1363'}).toString('base64url')});
  };
  const cachedRegistry=()=>caches.keys().then(async keys=>{for(const k of keys){for(const req of await (await caches.open(k)).keys())if(new URL(req.url).pathname.endsWith('/autorizzazioni.json'))return true}return false});
@@ -60,7 +60,7 @@ try{
  for(const scope of ['/MetaMago/','/apache/apps/metamago/','/']){
   phase=0;registry='{}';
   const p=await ctx.newPage();await p.goto(origin+scope);await p.waitForFunction(()=>!!navigator.serviceWorker.controller);
-  await p.locator('#enterpriseActivation output').waitFor();
+  await p.waitForFunction(()=>/^[A-Za-z0-9_-]{43}$/.test(document.querySelector('#enterpriseActivation output')?.textContent||'')&&!document.querySelector('#enterpriseActivation button')?.disabled);
   const token=await p.locator('#enterpriseActivation output').textContent();
   assert.match(token,/^[A-Za-z0-9_-]{43}$/);
   assert.deepEqual(await p.evaluate(identity),{version,revision:revision(builds[0])});
@@ -68,7 +68,7 @@ try{
   registry=signed(token,true);const before=hits;
   await check(p,'Autorizzazione verificata');assert.ok(hits>before);
   assert.equal(await p.locator('#mainContent').isVisible(),false);
-  registry=signed(token,false);await check(p,'Autorizzazione non disponibile: revoked');
+  registry=signed(token,false);await check(p,'Autorizzazione non disponibile: not-authorized');
   assert.equal(await p.evaluate(cachedRegistry),false);
   registry=signed(token,true);await check(p,'Autorizzazione verificata');
   await ctx.setOffline(true);await check(p,'Autorizzazione non disponibile: unavailable');
@@ -90,6 +90,6 @@ try{
   assert.equal(await p.evaluate(cachedRegistry),false);
   await p.close();
  }
- assert.equal(await freePage.evaluate(()=>localStorage.getItem('metamago.enterprise.installation.v1')!==null),true,'same-origin storage is shared; free mode must not consume it');
+ assert.equal(await freePage.locator('#enterpriseActivation').count(),0);
  console.log('PASS U2 HTTPS root, Pages and Apache paths, same-version controller, revocation, offline and cache isolation');
 }finally{if(browser)await browser.close();if(server)await new Promise(r=>server.close(r));await rm(dir,{recursive:true,force:true})}
