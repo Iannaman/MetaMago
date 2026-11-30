@@ -23,6 +23,9 @@ try{
  const script=page.match(/<script>([\s\S]*)<\/script>/)[1];
  assert.ok(page.includes("'sha256-"+createHash('sha256').update(script).digest('base64')+"'"));
  await buildEnterprise({html,config,dir,version:'3.7.0'});assert.equal(await readFile(join(dir,'index.html'),'utf8'),page);
+ await buildEnterprise({html,config:{...config,recipient:'other@example.invalid'},dir,version:'3.7.0'});
+ assert.notEqual(await readFile(join(dir,'sw.js'),'utf8'),worker);
+ await buildEnterprise({html,config,dir,version:'3.7.0'});
  await assert.rejects(buildEnterprise({html,config:{},dir,version:'3.7.0'}));assert.equal(await readFile(join(dir,'index.html'),'utf8'),page);
 }finally{await rm(dir,{recursive:true,force:true})}
 console.log('PASS Enterprise staging configuration and output isolation');
