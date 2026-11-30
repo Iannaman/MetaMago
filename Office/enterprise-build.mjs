@@ -17,7 +17,7 @@ export function validateEnterpriseConfig(c){
 // Configured distribution uses the same complete application shell.
 export async function configureApplication(html,config){
  const validated=validateEnterpriseConfig(config);
- const modules=await Promise.all(['access-control','access-activation','access-activation-ui','access-transport'].map(n=>readFile(resolve(here,'src',n+'.js'),'utf8')));
+ const modules=await Promise.all(['access-control','access-activation','access-activation-ui','access-transport'].map(n=>readFile(resolve(here,'src',n+'.js'),'utf8').then(s=>s.replace(/\r\n?/g,'\n'))));
  const script='const ENTERPRISE_CONFIG='+JSON.stringify(validated).replace(/</g,'\\u003c')+';\n'+modules.join('\n')+'\nstartEnterpriseActivation();\n';
  new Script(script);
  const hash="'sha256-"+createHash('sha256').update(script).digest('base64')+"'";
