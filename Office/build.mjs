@@ -56,7 +56,7 @@ const args=process.argv.slice(2);
 if(args[0]==='--enterprise'||args[0]==='--configured'){
  if(args.length!==2)throw Error('Usage: node Office/build.mjs --configured <config.json>');
  const {buildEnterprise}=await import('./enterprise-build.mjs');
- await buildEnterprise({html,config:JSON.parse(await readFile(resolve(args[1]),'utf8')),dir:resolve(root,'dist',args[0]==='--enterprise'?'enterprise':'configured')});
+ await buildEnterprise({html,version,config:JSON.parse(await readFile(resolve(args[1]),'utf8')),dir:resolve(root,'dist',args[0]==='--enterprise'?'enterprise':'configured')});
  console.log('Built configured application staging distribution');
  process.exit(0);
 }
