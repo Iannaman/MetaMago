@@ -27,3 +27,5 @@ jobs:
         run: node Office/tests/access-activation.mjs
       - name: Test Enterprise build isolation
         run: node Office/tests/enterprise-build.mjs
+      - name: Test Enterprise registry transport
+        run: node Office/tests/access-transport.mjs
