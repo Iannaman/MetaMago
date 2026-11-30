@@ -10,11 +10,11 @@ assert.deepEqual(validateEnterpriseConfig(config),config);
 for(const invalid of [{...config,extra:true},{...config,recipient:'a@b.it?bcc=x'},{...config,publicKey:privateKey.export({format:'jwk'})},{...config,publicKey:{...config.publicKey,x:'A'.repeat(43)}},{...config,publicKey:{...config.publicKey,crv:'P-384'}}])assert.throws(()=>validateEnterpriseConfig(invalid));
 const dir=await mkdtemp(join(tmpdir(),'metamago-enterprise-'));
 try{
- const html="Community connect-src 'none'";
+ const html='<html><head><meta content="script-src HASH; connect-src \'none\'"></head><body><main id="mainContent"><h1>MetaMago</h1></main></body></html>';
  await buildEnterprise({html,config,dir});
  assert.deepEqual((await readdir(dir)).sort(),['LICENSE.txt','index.html']);
  const page=await readFile(join(dir,'index.html'),'utf8');
- assert.ok(page.includes('MetaMago Enterprise'));assert.ok(!page.includes('Community connect-src'));assert.ok(!page.includes(privateKey.export({format:'jwk'}).d));
+ assert.ok(page.includes('<h1>MetaMago</h1>'));assert.ok(page.includes('<main inert hidden id="mainContent"'));assert.ok(page.includes('enterpriseActivation'));assert.ok(!page.includes(privateKey.export({format:'jwk'}).d));
  const script=page.match(/<script>([\s\S]*)<\/script>/)[1];
  assert.ok(page.includes("'sha256-"+createHash('sha256').update(script).digest('base64')+"'"));
  await buildEnterprise({html,config,dir});assert.equal(await readFile(join(dir,'index.html'),'utf8'),page);
