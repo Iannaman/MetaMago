@@ -13,17 +13,20 @@ export function validateEnterpriseConfig(c){
  const key=createPublicKey({key:{kty:k.kty,crv:k.crv,x:k.x,y:k.y},format:'jwk'}).export({format:'jwk'});
  return {publicKey:key,recipient:c.recipient};
 }
-export async function buildEnterprise({html,config,dir}){
+// Configured distribution uses the same complete application shell.
+export async function configureApplication(html,config){
  const validated=validateEnterpriseConfig(config);
  const modules=await Promise.all(['access-control','access-activation','access-activation-ui','access-transport'].map(n=>readFile(resolve(here,'src',n+'.js'),'utf8')));
  const script='const ENTERPRISE_CONFIG='+JSON.stringify(validated).replace(/</g,'\\u003c')+';\n'+modules.join('\n')+'\nstartEnterpriseActivation();\n';
  new Script(script);
  const hash="'sha256-"+createHash('sha256').update(script).digest('base64')+"'";
- // Staging build: deliberately inert until the permission gate and registry transport are integrated.
- const page='<!doctype html><html lang="it"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; script-src '+hash+'; connect-src \'self\'; base-uri \'none\'; form-action \'none\'"><title>MetaMago Enterprise — staging</title><h1>MetaMago Enterprise</h1><p>Build di collaudo: funzionalità non ancora abilitate.</p><section id="enterpriseActivation" aria-label="Attivazione"></section><script>'+script+'</script></html>';
- if(!html.includes("connect-src 'none'"))throw Error('Unexpected Community CSP');
+ if(!html.includes("connect-src 'none'")||!html.includes('<main id="mainContent"')||!html.includes('</body>')||!html.includes('script-src '))throw Error('Unexpected application shell');
+ // Until operation-level gates are implemented, keep the configured workspace inert.
+ return html.replace("connect-src 'none'","connect-src 'self'").replace('script-src ','script-src '+hash+' ').replace('<main id="mainContent"','<main inert hidden id="mainContent"').replace('</body>','<section id="enterpriseActivation" aria-label="Attivazione"><p>Attivazione in corso. Area documentale non ancora abilitata.</p></section><script>'+script+'</script></body>');
+}
+export async function buildEnterprise({html,config,dir}){
+ const page=await configureApplication(html,config);
  await rm(dir,{recursive:true,force:true});await mkdir(dir,{recursive:true});
  await writeFile(resolve(dir,'index.html'),page);
  await writeFile(resolve(dir,'LICENSE.txt'),await readFile(resolve(here,'..','LICENSE')));
- if((await readdir(dir)).sort().join(',')!=='LICENSE.txt,index.html')throw Error('Unexpected Enterprise files');
 }
