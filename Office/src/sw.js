@@ -1,6 +1,6 @@
 'use strict';
 // Only the versioned application shell is cached. Never cache user files, blobs, queries or POSTs.
-const version='@@VERSION@@',scope=self.registration.scope,prefix='MetaMago-shell:'+scope+':',cacheName=prefix+version+'@@CONFIG_CACHE@@';
+const version='@@VERSION@@',scope=self.registration.scope,prefix='MetaMago-shell:'+scope+':',revision='@@CONFIG_CACHE@@'.slice(1),cacheName=prefix+version+(revision?':'+revision:'');
 const names=['index.html','LICENSE.txt','manifest.webmanifest','icon-192.png','icon-512.png'];
 const allowed=new Set(names.map(n=>new URL(n,scope).href)),index=new URL('index.html',scope).href;
 self.addEventListener('install',event=>event.waitUntil((async()=>{
@@ -8,12 +8,13 @@ self.addEventListener('install',event=>event.waitUntil((async()=>{
  try{
   await cache.addAll([...allowed].map(url=>new Request(url,{cache:'reload'})));
   const response=await cache.match(index);
-  if(!response||!(await response.text()).includes('id="editionTag">v'+version+'</span>'))throw Error('App shell version mismatch');
+  const html=response?await response.text():'';
+  if(!html.includes('id="editionTag">v'+version+'</span>')||(revision&&!html.includes('<meta name="metamago-shell-revision" content="'+revision+'">')))throw Error('App shell version mismatch');
  }catch(e){await caches.delete(cacheName);throw e}
 })()));
 self.addEventListener('message',event=>{
  if(event.data?.type==='METAMAGO_ACTIVATE')event.waitUntil(self.skipWaiting());
- if(event.data?.type==='METAMAGO_VERSION'&&event.ports[0])event.ports[0].postMessage({version});
+ if(event.data?.type==='METAMAGO_VERSION'&&event.ports[0])event.ports[0].postMessage({version,revision});
 });
 self.addEventListener('activate',event=>event.waitUntil((async()=>{
  for(const name of await caches.keys())if(name.startsWith(prefix)&&name!==cacheName)await caches.delete(name);
