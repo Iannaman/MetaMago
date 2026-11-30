@@ -27,8 +27,11 @@ export async function configureApplication(html,config){
 }
 export async function buildEnterprise({html,config,dir,version}){
  const page=await configureApplication(html,config);
+ const revision=createHash('sha256').update(page).digest('hex');
+ const marked=page.replace('<head>','<head><meta name="metamago-shell-revision" content="'+revision+'">');
+ if(marked===page)throw Error('Missing application head');
  await rm(dir,{recursive:true,force:true});await mkdir(dir,{recursive:true});
- await writeFile(resolve(dir,'index.html'),page);
+ await writeFile(resolve(dir,'index.html'),marked);
  await writeFile(resolve(dir,'LICENSE.txt'),await readFile(resolve(here,'..','LICENSE')));
- await buildPwa(dir,version,createHash('sha256').update(page).digest('hex'));
+ await buildPwa(dir,version,revision);
 }
