@@ -2,6 +2,7 @@ import {readFile,writeFile,mkdir,rm,readdir} from 'node:fs/promises';
 import {resolve,dirname} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {createPublicKey,createHash} from 'node:crypto';
+import {buildPwa} from './pwa-build.mjs';
 import {Script} from 'node:vm';
 const here=dirname(fileURLToPath(import.meta.url));
 export function validateEnterpriseConfig(c){
@@ -24,9 +25,10 @@ export async function configureApplication(html,config){
  // Until operation-level gates are implemented, keep the configured workspace inert.
  return html.replace("connect-src 'none'","connect-src 'self'").replace('script-src ','script-src '+hash+' ').replace('<main id="mainContent"','<main inert hidden id="mainContent"').replace('</body>','<section id="enterpriseActivation" aria-label="Attivazione"><p>Attivazione in corso. Area documentale non ancora abilitata.</p></section><script>'+script+'</script></body>');
 }
-export async function buildEnterprise({html,config,dir}){
+export async function buildEnterprise({html,config,dir,version}){
  const page=await configureApplication(html,config);
  await rm(dir,{recursive:true,force:true});await mkdir(dir,{recursive:true});
  await writeFile(resolve(dir,'index.html'),page);
  await writeFile(resolve(dir,'LICENSE.txt'),await readFile(resolve(here,'..','LICENSE')));
+ await buildPwa(dir,version,createHash('sha256').update(page).digest('hex'));
 }
