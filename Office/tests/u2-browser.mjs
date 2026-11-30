@@ -40,7 +40,17 @@ try{
  const origin='https://localhost:'+server.address().port;
  browser=await chromium.launch({args:['--ignore-certificate-errors']});
  const ctx=await browser.newContext({ignoreHTTPSErrors:true});
- const status=p=>p.locator('#enterpriseActivation [role=status]');
+ const openPage=async(scope)=>{
+  const p=await ctx.newPage();
+  p.on('pageerror',e=>console.error(scope,'pageerror',e.message));
+  p.on('console',m=>{if(m.type()==='error'||m.type()==='warning')console.error(scope,m.type(),m.text().slice(0,1000))});
+  p.on('requestfailed',q=>console.error(scope,'requestfailed',q.url(),q.failure()));
+  p.on('response',q=>{if(q.status()>=400)console.error(scope,'HTTP',q.status(),q.url())});
+  await p.goto(origin+scope);
+  try{await p.waitForFunction(()=>!!navigator.serviceWorker.controller)}
+  catch(e){console.error(scope,await p.evaluate(async()=>({secure:isSecureContext,revision:document.querySelector('meta[name=metamago-shell-revision]')?.content,activation:document.querySelector('#enterpriseActivation')?.textContent,update:document.querySelector('#updateCheckStatus')?.textContent,registrations:(await navigator.serviceWorker.getRegistrations()).map(r=>({scope:r.scope,installing:r.installing?.state,waiting:r.waiting?.state,active:r.active?.state})),keys:await caches.keys()})));throw e}
+  return p;
+ };
  const check=async(p,expected)=>{await p.getByRole('button',{name:'Verifica autorizzazione'}).click();await p.waitForFunction(e=>document.querySelector('#enterpriseActivation [role=status]')?.textContent===e,expected)};
  const identity=()=>new Promise(resolve=>{
   const c=new MessageChannel(),timer=setTimeout(()=>resolve(null),2000);
@@ -52,14 +62,14 @@ try{
   return JSON.stringify({version:1,payload:payload.toString('base64url'),signature:sign('sha256',payload,{key:pair.privateKey,dsaEncoding:'ieee-p1363'}).toString('base64url')});
  };
  const cachedRegistry=()=>caches.keys().then(async keys=>{for(const k of keys){for(const req of await (await caches.open(k)).keys())if(new URL(req.url).pathname.endsWith('/autorizzazioni.json'))return true}return false});
- const freePage=await ctx.newPage();await freePage.goto(origin+'/free/');await freePage.waitForFunction(()=>!!navigator.serviceWorker.controller);
+ const freePage=await openPage('/free/');
  assert.equal(await freePage.locator('#enterpriseActivation').count(),0);
  assert.equal(await freePage.locator('#mainContent').getAttribute('inert'),null);
  const freeKey='MetaMago-shell:'+origin+'/free/:'+version;
  await freePage.evaluate(()=>caches.open('unrelated-u2'));
  for(const scope of ['/MetaMago/','/apache/apps/metamago/','/']){
   phase=0;registry='{}';
-  const p=await ctx.newPage();await p.goto(origin+scope);await p.waitForFunction(()=>!!navigator.serviceWorker.controller);
+  console.log('Testing scope',scope);const p=await openPage(scope);
   await p.waitForFunction(()=>/^[A-Za-z0-9_-]{43}$/.test(document.querySelector('#enterpriseActivation output')?.textContent||'')&&!document.querySelector('#enterpriseActivation button')?.disabled);
   const token=await p.locator('#enterpriseActivation output').textContent();
   assert.match(token,/^[A-Za-z0-9_-]{43}$/);
