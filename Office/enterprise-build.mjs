@@ -23,7 +23,7 @@ export async function configureApplication(html,config){
  const hash="'sha256-"+createHash('sha256').update(script).digest('base64')+"'";
  if(!html.includes("connect-src 'none'")||!html.includes('<main id="mainContent"')||!html.includes('</body>')||!html.includes('script-src '))throw Error('Unexpected application shell');
  // Until operation-level gates are implemented, keep the configured workspace inert.
- return html.replace("connect-src 'none'","connect-src 'self'").replace('script-src ','script-src '+hash+' ').replace('<main id="mainContent"','<main inert hidden id="mainContent"').replace('</body>','<section id="enterpriseActivation" aria-label="Attivazione"><p>Attivazione in corso. Area documentale non ancora abilitata.</p></section><script>'+script+'</script></body>');
+ return html.replace("connect-src 'none'","connect-src 'self'").replace('script-src ','script-src '+hash+' ').replace('<main id="mainContent"','<main inert hidden id="mainContent"').replace(/<\/body>(?=\s*<\/html>\s*$)/i,()=>'<section id="enterpriseActivation" aria-label="Attivazione"><p>Attivazione in corso. Area documentale non ancora abilitata.</p></section><script>'+script+'</script></body>');
 }
 export async function buildEnterprise({html,config,dir,version}){
  const page=await configureApplication(html,config);
