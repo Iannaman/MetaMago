@@ -89,8 +89,20 @@ try{
   await ctx.setOffline(false);
   phase=1;
   await p.evaluate(async()=>{const r=await navigator.serviceWorker.getRegistration();await r.update()});
-  await p.waitForFunction(async()=>!!(await navigator.serviceWorker.getRegistration())?.waiting);
-  await p.evaluate(async()=>{const r=await navigator.serviceWorker.getRegistration();r.waiting.postMessage({type:'METAMAGO_ACTIVATE'})});
+  // Observe and message the same waiting worker in one browser evaluation.
+  // The registration can change between Playwright calls (including automatic activation).
+  await p.waitForFunction(async rev=>{
+   const r=await navigator.serviceWorker.getRegistration();
+   const waiting=r?.waiting;
+   if(waiting){try{waiting.postMessage({type:'METAMAGO_ACTIVATE'});return true}catch{return false}}
+   const controller=navigator.serviceWorker.controller;
+   if(!controller)return false;
+   return new Promise(resolve=>{
+    const m=new MessageChannel(),t=setTimeout(()=>{m.port1.close();resolve(false)},1000);
+    m.port1.onmessage=e=>{clearTimeout(t);m.port1.close();resolve(e.data?.revision===rev)};
+    try{controller.postMessage({type:'METAMAGO_VERSION'},[m.port2])}catch{clearTimeout(t);m.port1.close();resolve(false)}
+   });
+  },revision(builds[1]));
   await p.waitForFunction(async rev=>{const c=navigator.serviceWorker.controller;if(!c)return false;return new Promise(resolve=>{const m=new MessageChannel(),t=setTimeout(()=>resolve(false),1000);m.port1.onmessage=e=>{clearTimeout(t);m.port1.close();resolve(e.data?.revision===rev)};c.postMessage({type:'METAMAGO_VERSION'},[m.port2])})},revision(builds[1]));
   await p.reload();
   // Navigation can finish before clients.claim() restores the controller.
