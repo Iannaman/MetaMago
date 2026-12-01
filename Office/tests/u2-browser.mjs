@@ -104,9 +104,14 @@ try{
    });
   },revision(builds[1]));
   await p.waitForFunction(async rev=>{const c=navigator.serviceWorker.controller;if(!c)return false;return new Promise(resolve=>{const m=new MessageChannel(),t=setTimeout(()=>resolve(false),1000);m.port1.onmessage=e=>{clearTimeout(t);m.port1.close();resolve(e.data?.revision===rev)};c.postMessage({type:'METAMAGO_VERSION'},[m.port2])})},revision(builds[1]));
+  // A controller can answer messages while activation is still in progress.
+  // Wait for activation to finish before issuing the navigation; otherwise an
+  // in-flight automatic reload may still return the previous cached shell.
+  await p.waitForFunction(async()=>{const r=await navigator.serviceWorker.getRegistration();return r?.active?.state==='activated'&&navigator.serviceWorker.controller?.state==='activated'});
   await p.reload();
   // Navigation can finish before clients.claim() restores the controller.
   await p.waitForFunction(async rev=>{const c=navigator.serviceWorker.controller;if(!c)return false;return new Promise(resolve=>{const m=new MessageChannel(),t=setTimeout(()=>{m.port1.close();resolve(false)},1000);m.port1.onmessage=e=>{clearTimeout(t);m.port1.close();resolve(e.data?.revision===rev)};c.postMessage({type:'METAMAGO_VERSION'},[m.port2])})},revision(builds[1]));
+  await p.waitForFunction(rev=>document.querySelector('meta[name=metamago-shell-revision]')?.content===rev,revision(builds[1]));
   assert.equal(await p.locator('meta[name=metamago-shell-revision]').getAttribute('content'),revision(builds[1]));
   await p.waitForFunction(async ({version,revision})=>{
    const controller=navigator.serviceWorker.controller;if(!controller)return false;
