@@ -53,9 +53,11 @@ try{
  };
  const check=async(p,expected)=>{await p.getByRole('button',{name:'Verifica autorizzazione'}).click();await p.waitForFunction(e=>document.querySelector('#enterpriseActivation [role=status]')?.textContent===e,expected)};
  const identity=()=>new Promise(resolve=>{
-  const c=new MessageChannel(),timer=setTimeout(()=>resolve(null),2000);
+  const controller=navigator.serviceWorker.controller;
+  if(!controller){resolve(null);return}
+  const c=new MessageChannel(),timer=setTimeout(()=>{c.port1.close();resolve(null)},2000);
   c.port1.onmessage=e=>{clearTimeout(timer);c.port1.close();resolve(e.data)};
-  navigator.serviceWorker.controller.postMessage({type:'METAMAGO_VERSION'},[c.port2]);
+  try{controller.postMessage({type:'METAMAGO_VERSION'},[c.port2])}catch{clearTimeout(timer);c.port1.close();resolve(null)}
  });
  const signed=(token,enabled)=>{
   const now=Date.now(),payload=Buffer.from(JSON.stringify({version:1,issuedAt:new Date(now).toISOString(),expiresAt:new Date(now+86400000).toISOString(),users:[{tokenHash:createHash('sha256').update(Buffer.from(token,'base64url')).digest('hex'),enabled,expiresAt:new Date(now+3600000).toISOString(),features:['unlock']}]}));
@@ -94,7 +96,10 @@ try{
   // Navigation can finish before clients.claim() restores the controller.
   await p.waitForFunction(async rev=>{const c=navigator.serviceWorker.controller;if(!c)return false;return new Promise(resolve=>{const m=new MessageChannel(),t=setTimeout(()=>{m.port1.close();resolve(false)},1000);m.port1.onmessage=e=>{clearTimeout(t);m.port1.close();resolve(e.data?.revision===rev)};c.postMessage({type:'METAMAGO_VERSION'},[m.port2])})},revision(builds[1]));
   assert.equal(await p.locator('meta[name=metamago-shell-revision]').getAttribute('content'),revision(builds[1]));
-  assert.deepEqual(await p.evaluate(identity),{version,revision:revision(builds[1])});
+  await p.waitForFunction(async ({version,revision})=>{
+   const controller=navigator.serviceWorker.controller;if(!controller)return false;
+   return new Promise(resolve=>{const m=new MessageChannel(),t=setTimeout(()=>{m.port1.close();resolve(false)},1000);m.port1.onmessage=e=>{clearTimeout(t);m.port1.close();resolve(e.data?.version===version&&e.data?.revision===revision)};try{controller.postMessage({type:'METAMAGO_VERSION'},[m.port2])}catch{clearTimeout(t);m.port1.close();resolve(false)}});
+  },{version,revision:revision(builds[1])});
   const keys=await p.evaluate(()=>caches.keys());
   assert.ok(keys.includes(freeKey));assert.ok(keys.includes('unrelated-u2'));
   assert.ok(keys.includes('MetaMago-shell:'+origin+scope+':'+version+':'+revision(builds[1])));
