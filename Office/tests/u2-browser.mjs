@@ -71,7 +71,7 @@ try{
  await freePage.evaluate(()=>caches.open('unrelated-u2'));
  for(const scope of ['/MetaMago/','/apache/apps/metamago/','/']){
   phase=0;registry='{}';
-  console.log('Testing scope',scope);const p=await openPage(scope);
+  console.log('Testing scope',scope);let p=await openPage(scope);
   await p.waitForFunction(()=>/^[A-Za-z0-9_-]{43}$/.test(document.querySelector('#enterpriseActivation output')?.textContent||'')&&!document.querySelector('#enterpriseActivation button')?.disabled);
   const token=await p.locator('#enterpriseActivation output').textContent();
   assert.match(token,/^[A-Za-z0-9_-]{43}$/);
@@ -110,11 +110,17 @@ try{
   await p.waitForFunction(async()=>{const r=await navigator.serviceWorker.getRegistration();return r?.active?.state==='activated'&&navigator.serviceWorker.controller?.state==='activated'});
   // Navigate explicitly to the canonical shell URL after activation, rather than
   // using Chromium's reload path (which can retain the previous navigation).
-  const navigation=await p.goto(origin+scope+'index.html');
-  assert.ok(navigation?.ok());
   const expectedRevision=revision(builds[1]);
-  const responseHtml=await navigation.text();
-  assert.ok(responseHtml.includes('<meta name="metamago-shell-revision" content="'+expectedRevision+'">'), 'Updated navigation returned stale shell: '+scope);
+  // Use a fresh client to avoid Chromium retaining the previous document on
+  // same-URL navigation. Inspect the actual DOM, not the evictable CDP body.
+  const updated=await ctx.newPage();
+  const navigation=await updated.goto(origin+scope+'index.html');
+  assert.ok(navigation?.ok());
+  await updated.waitForFunction(rev=>document.querySelector('meta[name=metamago-shell-revision]')?.content===rev,expectedRevision);
+  await updated.waitForFunction(()=>!!navigator.serviceWorker.controller);
+  assert.deepEqual(await updated.evaluate(identity),{version,revision:expectedRevision});
+  await p.close();
+  p=updated;
   // Navigation can finish before clients.claim() restores the controller.
   await p.waitForFunction(async rev=>{const c=navigator.serviceWorker.controller;if(!c)return false;return new Promise(resolve=>{const m=new MessageChannel(),t=setTimeout(()=>{m.port1.close();resolve(false)},1000);m.port1.onmessage=e=>{clearTimeout(t);m.port1.close();resolve(e.data?.revision===rev)};c.postMessage({type:'METAMAGO_VERSION'},[m.port2])})},revision(builds[1]));
   await p.waitForFunction(rev=>document.querySelector('meta[name=metamago-shell-revision]')?.content===rev,revision(builds[1]));
