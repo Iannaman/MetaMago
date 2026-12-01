@@ -91,6 +91,8 @@ try{
   await p.evaluate(async()=>{const r=await navigator.serviceWorker.getRegistration();r.waiting.postMessage({type:'METAMAGO_ACTIVATE'})});
   await p.waitForFunction(async rev=>{const c=navigator.serviceWorker.controller;if(!c)return false;return new Promise(resolve=>{const m=new MessageChannel(),t=setTimeout(()=>resolve(false),1000);m.port1.onmessage=e=>{clearTimeout(t);m.port1.close();resolve(e.data?.revision===rev)};c.postMessage({type:'METAMAGO_VERSION'},[m.port2])})},revision(builds[1]));
   await p.reload();
+  // Navigation can finish before clients.claim() restores the controller.
+  await p.waitForFunction(async rev=>{const c=navigator.serviceWorker.controller;if(!c)return false;return new Promise(resolve=>{const m=new MessageChannel(),t=setTimeout(()=>{m.port1.close();resolve(false)},1000);m.port1.onmessage=e=>{clearTimeout(t);m.port1.close();resolve(e.data?.revision===rev)};c.postMessage({type:'METAMAGO_VERSION'},[m.port2])})},revision(builds[1]));
   assert.equal(await p.locator('meta[name=metamago-shell-revision]').getAttribute('content'),revision(builds[1]));
   assert.deepEqual(await p.evaluate(identity),{version,revision:revision(builds[1])});
   const keys=await p.evaluate(()=>caches.keys());
