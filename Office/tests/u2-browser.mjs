@@ -89,25 +89,23 @@ try{
   await ctx.setOffline(false);
   phase=1;
   await p.evaluate(async()=>{const r=await navigator.serviceWorker.getRegistration();await r.update()});
-  // Observe and message the same waiting worker in one browser evaluation.
-  // The registration can change between Playwright calls (including automatic activation).
-  await p.waitForFunction(async rev=>{
-   const r=await navigator.serviceWorker.getRegistration();
-   const waiting=r?.waiting;
-   if(waiting){try{waiting.postMessage({type:'METAMAGO_ACTIVATE'});return true}catch{return false}}
-   const controller=navigator.serviceWorker.controller;
-   if(!controller)return false;
-   return new Promise(resolve=>{
-    const m=new MessageChannel(),t=setTimeout(()=>{m.port1.close();resolve(false)},1000);
-    m.port1.onmessage=e=>{clearTimeout(t);m.port1.close();resolve(e.data?.revision===rev)};
-    try{controller.postMessage({type:'METAMAGO_VERSION'},[m.port2])}catch{clearTimeout(t);m.port1.close();resolve(false)}
+  // Poll resolved values from Node instead of relying on async browser predicates.
+  const deadline=Date.now()+30000;
+  let activated=false;
+  while(Date.now()<deadline){
+   await p.evaluate(async()=>{
+    const r=await navigator.serviceWorker.getRegistration();
+    if(r?.waiting)r.waiting.postMessage({type:'METAMAGO_ACTIVATE'});
    });
-  },revision(builds[1]));
-  await p.waitForFunction(async rev=>{const c=navigator.serviceWorker.controller;if(!c)return false;return new Promise(resolve=>{const m=new MessageChannel(),t=setTimeout(()=>resolve(false),1000);m.port1.onmessage=e=>{clearTimeout(t);m.port1.close();resolve(e.data?.revision===rev)};c.postMessage({type:'METAMAGO_VERSION'},[m.port2])})},revision(builds[1]));
-  // A controller can answer messages while activation is still in progress.
-  // Wait for activation to finish before issuing the navigation; otherwise an
-  // in-flight automatic reload may still return the previous cached shell.
-  await p.waitForFunction(async()=>{const r=await navigator.serviceWorker.getRegistration();return r?.active?.state==='activated'&&navigator.serviceWorker.controller?.state==='activated'});
+   const actual=await p.evaluate(identity);
+   const ready=await p.evaluate(async()=>{
+    const r=await navigator.serviceWorker.getRegistration();
+    return r?.active?.state==='activated'&&navigator.serviceWorker.controller?.state==='activated'&&!r.waiting;
+   });
+   if(ready&&actual?.version===version&&actual?.revision===revision(builds[1])){activated=true;break}
+   await new Promise(resolve=>setTimeout(resolve,200));
+  }
+  assert.ok(activated,'Updated controller did not activate with expected revision');
   // Navigate explicitly to the canonical shell URL after activation, rather than
   // using Chromium's reload path (which can retain the previous navigation).
   const expectedRevision=revision(builds[1]);
