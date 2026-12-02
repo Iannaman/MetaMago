@@ -116,7 +116,20 @@ try{
   const updated=await ctx.newPage();
   const navigation=await updated.goto(origin+scope+'index.html');
   assert.ok(navigation?.ok());
-  await updated.waitForFunction(rev=>document.querySelector('meta[name=metamago-shell-revision]')?.content===rev,expectedRevision);
+  try {
+   await updated.waitForFunction(rev=>document.querySelector('meta[name=metamago-shell-revision]')?.content===rev,expectedRevision);
+  } catch (error) {
+   console.error('Updated shell diagnostics', JSON.stringify(await updated.evaluate(async ({scope,expectedRevision})=>{
+    const entries=[];
+    for(const key of await caches.keys()){
+     const cache=await caches.open(key);
+     const response=await cache.match(new URL(scope+'index.html',location.origin).href);
+     entries.push({key,revision:response?(await response.text()).match(/<meta name="metamago-shell-revision" content="([^"]+)">/)?.[1]:null});
+    }
+    return {url:location.href,expectedRevision,actualRevision:document.querySelector('meta[name=metamago-shell-revision]')?.content,controller:navigator.serviceWorker.controller?.scriptURL,entries,registrations:(await navigator.serviceWorker.getRegistrations()).map(r=>({scope:r.scope,active:r.active?.state,waiting:r.waiting?.state}))};
+   },{scope,expectedRevision})));
+   throw error;
+  }
   await updated.waitForFunction(()=>!!navigator.serviceWorker.controller);
   assert.deepEqual(await updated.evaluate(identity),{version,revision:expectedRevision});
   await p.close();
