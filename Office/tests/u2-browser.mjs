@@ -69,6 +69,7 @@ try{
  assert.equal(await freePage.locator('#mainContent').getAttribute('inert'),null);
  const freeKey='MetaMago-shell:'+origin+'/free/:'+version;
  await freePage.evaluate(()=>caches.open('unrelated-u2'));
+ const updatedPages=[];
  for(const scope of ['/MetaMago/','/apache/apps/metamago/','/']){
   phase=0;registry='{}';
   console.log('Testing scope',scope);let p=await openPage(scope);
@@ -83,12 +84,6 @@ try{
   registry=signed(token,false);await check(p,'Autorizzazione non disponibile: not-authorized');
   assert.equal(await p.evaluate(cachedRegistry),false);
   registry=signed(token,true);await check(p,'Autorizzazione verificata');
-  await ctx.setOffline(true);await check(p,'Autorizzazione non disponibile: unavailable');
-  await p.reload();await p.waitForFunction(()=>document.querySelector('#enterpriseActivation [role=status]')?.textContent==='Autorizzazione non disponibile: unavailable');
-  await freePage.reload();assert.equal(await freePage.locator('#editionTag').textContent(),'v'+version);
-  await ctx.setOffline(false);
-  // Verify the network is restored before asking Chromium to update its worker.
-  await p.evaluate(async()=>{const response=await fetch('./autorizzazioni.json',{cache:'no-store'});if(!response.ok)throw Error('Network not restored')});
   phase=1;
   await p.evaluate(async()=>{const r=await navigator.serviceWorker.getRegistration();await r.update()});
   // Poll resolved values from Node instead of relying on async browser predicates.
@@ -142,13 +137,6 @@ try{
   // Navigation can finish before clients.claim() restores the controller.
   await p.waitForFunction(async rev=>{const c=navigator.serviceWorker.controller;if(!c)return false;return new Promise(resolve=>{const m=new MessageChannel(),t=setTimeout(()=>{m.port1.close();resolve(false)},1000);m.port1.onmessage=e=>{clearTimeout(t);m.port1.close();resolve(e.data?.revision===rev)};c.postMessage({type:'METAMAGO_VERSION'},[m.port2])})},revision(builds[1]));
   await p.waitForFunction(rev=>document.querySelector('meta[name=metamago-shell-revision]')?.content===rev,revision(builds[1]));
-  await ctx.setOffline(true);
-  try {
-   await p.goto(origin+scope);
-   assert.equal(await p.locator('meta[name=metamago-shell-revision]').getAttribute('content'),expectedRevision);
-   await p.waitForFunction(()=>!!navigator.serviceWorker.controller);
-   assert.deepEqual(await p.evaluate(identity),{version,revision:expectedRevision});
-  } finally {await ctx.setOffline(false)}
   assert.equal(await p.locator('meta[name=metamago-shell-revision]').getAttribute('content'),revision(builds[1]));
   await p.waitForFunction(async ({version,revision})=>{
    const controller=navigator.serviceWorker.controller;if(!controller)return false;
@@ -159,8 +147,24 @@ try{
   assert.ok(keys.includes('MetaMago-shell:'+origin+scope+':'+version+':'+revision(builds[1])));
   assert.ok(!keys.includes('MetaMago-shell:'+origin+scope+':'+version+':'+revision(builds[0])));
   assert.equal(await p.evaluate(cachedRegistry),false);
-  await p.close();
+  updatedPages.push({p,scope});
  }
+ // Run offline checks after all online updates, so Chromium network emulation
+ // cannot interfere with the worker installation/activation phase.
+ await ctx.setOffline(true);
+ try {
+  for(const {p,scope} of updatedPages){
+   await check(p,'Autorizzazione non disponibile: unavailable');
+   await p.goto(origin+scope);
+   await p.waitForFunction(()=>document.querySelector('#enterpriseActivation [role=status]')?.textContent==='Autorizzazione non disponibile: unavailable');
+   assert.equal(await p.locator('meta[name=metamago-shell-revision]').getAttribute('content'),revision(builds[1]));
+   await p.waitForFunction(()=>!!navigator.serviceWorker.controller);
+   assert.deepEqual(await p.evaluate(identity),{version,revision:revision(builds[1])});
+   assert.equal(await p.evaluate(cachedRegistry),false);
+  }
+  await freePage.reload();assert.equal(await freePage.locator('#editionTag').textContent(),'v'+version);
+ } finally {await ctx.setOffline(false)}
+ for(const {p} of updatedPages)await p.close();
  assert.equal(await freePage.locator('#enterpriseActivation').count(),0);
  console.log('PASS U2 HTTPS root, Pages and Apache paths, same-version controller, revocation, offline and cache isolation');
 }finally{if(browser)await browser.close();if(server)await new Promise(r=>server.close(r));await rm(dir,{recursive:true,force:true})}
