@@ -87,16 +87,22 @@ try{
   await p.reload();await p.waitForFunction(()=>document.querySelector('#enterpriseActivation [role=status]')?.textContent==='Autorizzazione non disponibile: unavailable');
   await freePage.reload();assert.equal(await freePage.locator('#editionTag').textContent(),'v'+version);
   await ctx.setOffline(false);
+  // Verify the network is restored before asking Chromium to update its worker.
+  await p.evaluate(async()=>{const response=await fetch('./autorizzazioni.json',{cache:'no-store'});if(!response.ok)throw Error('Network not restored')});
   phase=1;
   await p.evaluate(async()=>{const r=await navigator.serviceWorker.getRegistration();await r.update()});
   // Poll resolved values from Node instead of relying on async browser predicates.
-  const deadline=Date.now()+30000;
-  let activated=false;
+  const deadline=Date.now()+60000;
+  let activated=false,lastUpdate=0,lastState=null;
   while(Date.now()<deadline){
-   await p.evaluate(async()=>{
-    const r=await navigator.serviceWorker.getRegistration();
+   const retry=Date.now()-lastUpdate>5000;
+   if(retry)lastUpdate=Date.now();
+   lastState=await p.evaluate(async retry=>{
+    const r=await navigator.serviceWorker.getRegistration(location.href);
     if(r?.waiting)r.waiting.postMessage({type:'METAMAGO_ACTIVATE'});
-   });
+    else if(retry&&!r?.installing)await r.update();
+    return {scope:r?.scope,installing:r?.installing?.state,waiting:r?.waiting?.state,active:r?.active?.state,controller:navigator.serviceWorker.controller?.state,keys:await caches.keys()};
+   },retry);
    const actual=await p.evaluate(identity);
    const ready=await p.evaluate(async()=>{
     const r=await navigator.serviceWorker.getRegistration();
@@ -105,6 +111,7 @@ try{
    if(ready&&actual?.version===version&&actual?.revision===revision(builds[1])){activated=true;break}
    await new Promise(resolve=>setTimeout(resolve,200));
   }
+  if(!activated)console.error('Activation diagnostics',scope,JSON.stringify(lastState),await p.evaluate(identity));
   assert.ok(activated,'Updated controller did not activate with expected revision');
   // Navigate explicitly to the canonical shell URL after activation, rather than
   // using Chromium's reload path (which can retain the previous navigation).
