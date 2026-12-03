@@ -10,6 +10,9 @@ self.addEventListener('install',event=>event.waitUntil((async()=>{
   const response=await cache.match(index);
   const html=response?await response.text():'';
   if(!html.includes('id="editionTag">v'+version+'</span>')||(revision&&!html.includes('<meta name="metamago-shell-revision" content="'+revision+'">')))throw Error('App shell version mismatch');
+  // Configured shells remain inert until U3. Activate a verified replacement
+  // immediately, without relying on a waiting-worker message from a stale client.
+  if(revision)await self.skipWaiting();
  }catch(e){await caches.delete(cacheName);throw e}
 })()));
 self.addEventListener('message',event=>{
