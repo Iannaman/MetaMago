@@ -1,0 +1,14 @@
+import assert from 'node:assert/strict';
+import vm from 'node:vm';
+import {readFile} from 'node:fs/promises';
+const ctx=vm.createContext({URL,AbortController,TextDecoder,setTimeout,clearTimeout});
+vm.runInContext(await readFile(new URL('../src/access-transport.js',import.meta.url),'utf8'),ctx);
+const base='https://enterprise.example.invalid/app/index.html',url='https://enterprise.example.invalid/app/autorizzazioni.json';
+const response=(body,opts={})=>{const r=new Response(body,{headers:{'content-type':'application/json'},...opts});Object.defineProperty(r,'url',{value:url});return r};
+const load=fetcher=>ctx.loadEnterpriseRegistry({base,fetcher});
+assert.equal(await load(async(u,o)=>{assert.equal(u,url);assert.equal(o.cache,'no-store');assert.equal(o.credentials,'omit');assert.equal(o.redirect,'error');assert.equal(o.mode,'same-origin');return response('{}')}),'{}');
+await assert.rejects(ctx.loadEnterpriseRegistry({base:'http://example.invalid/',fetcher:()=>assert.fail()}));
+for(const r of [response('x',{status:404}),response('x',{headers:{'content-type':'text/html'}}),response('x',{headers:{'content-type':'application/json','content-length':'1500001'}}),response('x'.repeat(1500001)),response(new Uint8Array([255]))])await assert.rejects(load(async()=>r));
+await assert.rejects(load(async()=>{throw Error('offline')}));
+await assert.rejects(ctx.loadEnterpriseRegistry({base,timeout:10,fetcher:(_,o)=>new Promise((_,reject)=>o.signal.addEventListener('abort',()=>reject(Error('timeout'))))}));
+console.log('PASS HTTPS registry transport and error paths');

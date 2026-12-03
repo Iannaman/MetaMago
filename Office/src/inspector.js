@@ -156,6 +156,7 @@ function renderPrivacyReview(gridId){
 }
 function inspectCell(text){const td=document.createElement('td');td.textContent=String(text);return td}
 function clearInspection(){
+ if(typeof clearProtectionManager==='function')clearProtectionManager();
  if(typeof clearPersonalPatterns==='function')clearPersonalPatterns();
  if(typeof clearWorkspaceInspection==='function')clearWorkspaceInspection();
  if(typeof smartClear==='function')smartClear('smartInspectResult');

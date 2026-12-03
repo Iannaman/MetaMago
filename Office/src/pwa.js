@@ -62,7 +62,7 @@ async function checkAppUpdate(manual=false){
 function checkControllerVersion(){
  const controller=navigator.serviceWorker.controller;if(!controller)return;
  const channel=new MessageChannel(),timer=setTimeout(()=>channel.port1.close(),2000);
- channel.port1.onmessage=e=>{clearTimeout(timer);channel.port1.close();if(typeof e.data?.version==='string'&&e.data.version!==APP_VERSION)showAppUpdate(null,true)};
+ channel.port1.onmessage=e=>{clearTimeout(timer);channel.port1.close();if(typeof e.data?.version==='string'&&(e.data.version!==APP_VERSION||(e.data.revision||'')!==(document.querySelector('meta[name="metamago-shell-revision"]')?.content||'')))showAppUpdate(null,true)};
  try{controller.postMessage({type:'METAMAGO_VERSION'},[channel.port2])}catch(e){clearTimeout(timer);channel.port1.close()}
 }
 function reloadForUpdate(){

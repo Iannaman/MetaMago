@@ -95,6 +95,12 @@ jobs:
         run: command -v qpdf || (sudo apt-get update && sudo apt-get install -y qpdf)
       - name: Test PDF protection
         run: node Office/tests/protection.mjs
+      - name: Test Protection Detection Engine
+        run: node Office/tests/protection-detection.mjs
+      - name: Test Smart Protection Manager
+        run: node Office/tests/protection-manager.mjs
+      - name: Test Admin Manager browser acceptance
+        run: node Office/tests/access-admin-browser.mjs
       - name: Test Unified Operation Plan
         run: node Office/tests/operation-plan.mjs
       - name: Test Unified Workspace UI

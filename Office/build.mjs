@@ -11,7 +11,7 @@ const office=dirname(fileURLToPath(import.meta.url)), root=resolve(office,'..');
 const read=async name=>(await readFile(resolve(office,name),'utf8')).replace(/\r\n/g,'\n');
 const version=(await read('VERSION')).trim();
 if(!/^\d+\.\d+\.\d+$/.test(version))throw Error('Invalid version');
-const [template,style,vendor,...modules]=await Promise.all(['src/index.html','src/style.css','vendor/jszip.min.js','src/i18n.js','src/metadata.js','src/zip-guard.js','src/marker.js','src/rubrica.js','src/app.js','src/team.js','src/advanced-batch.js','src/batch.js','src/pwa.js','src/experience.js','src/inspector.js','src/automation.js','src/xlsx-contacts.js','src/audit.js','src/performance.js','src/professional.js','src/pdf.js','src/protection.js','src/pdf-inspector.js','src/publication.js','src/privacy.js','src/compliance.js','src/workflow.js','src/unified.js','src/motion.js','src/detection.js','src/presets.js','src/guided.js','src/visual.js','src/workspace.js','src/comparison.js','src/pdf-preview.js','src/operation-plan.js','src/workspace-plan.js','src/personal-patterns.js','src/privacy-comparison.js'].map(read));
+const [template,style,vendor,...modules]=await Promise.all(['src/index.html','src/style.css','vendor/jszip.min.js','src/i18n.js','src/metadata.js','src/zip-guard.js','src/marker.js','src/rubrica.js','src/app.js','src/team.js','src/advanced-batch.js','src/batch.js','src/pwa.js','src/experience.js','src/inspector.js','src/automation.js','src/xlsx-contacts.js','src/audit.js','src/performance.js','src/professional.js','src/pdf.js','src/protection.js','src/pdf-inspector.js','src/publication.js','src/privacy.js','src/compliance.js','src/workflow.js','src/unified.js','src/motion.js','src/detection.js','src/presets.js','src/guided.js','src/visual.js','src/workspace.js','src/comparison.js','src/pdf-preview.js','src/operation-plan.js','src/workspace-plan.js','src/personal-patterns.js','src/privacy-comparison.js','src/protection-detection.js','src/protection-manager.js'].map(read));
 // PDF-lib is pinned by npm ci in pdf-deps; bundled into the HTML, never loaded from a CDN.
 const pdfRoot=resolve(office,'pdf-deps','node_modules');
 const pdfVendor=(await readFile(resolve(pdfRoot,'pdf-lib','dist','pdf-lib.min.js'),'utf8')).replace(/\r\n/g,'\n').replace(/^\/\/#[^\n]*sourceMappingURL[^\n]*$/gm,'');
@@ -53,6 +53,13 @@ const html=template.replace(/@@([A-Z_]+)@@/g,(m,k)=>{if(!Object.hasOwn(tokens,k)
 if(/@@[A-Z_]+@@/.test(html))throw Error('Unexpanded build token');
 const standalone=resolve(office,'MetaMago-Office.html');
 const args=process.argv.slice(2);
+if(args[0]==='--enterprise'||args[0]==='--configured'){
+ if(args.length!==2)throw Error('Usage: node Office/build.mjs --configured <config.json>');
+ const {buildEnterprise}=await import('./enterprise-build.mjs');
+ await buildEnterprise({html,version,config:JSON.parse(await readFile(resolve(args[1]),'utf8')),dir:resolve(root,'dist',args[0]==='--enterprise'?'enterprise':'configured')});
+ console.log('Built configured application staging distribution');
+ process.exit(0);
+}
 if(args.some(x=>!['--check','--pages'].includes(x)))throw Error('Usage: node Office/build.mjs [--check] [--pages]');
 if(args.includes('--check')||args.includes('--pages')){
  if((await readFile(standalone,'utf8'))!==html)throw Error('Standalone HTML out of date: install pinned dependencies and run node Office/build.mjs');

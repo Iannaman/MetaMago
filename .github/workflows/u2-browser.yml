@@ -1,0 +1,23 @@
+name: U2 browser acceptance
+on:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  u2:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - run: npm ci --prefix Office/pdf-deps --ignore-scripts --no-audit --no-fund
+      - run: node Office/build.mjs
+      - run: node Office/build.mjs --check --pages
+      - run: npm install --no-save --no-package-lock playwright@1.56.1
+      - run: npx playwright install --with-deps chromium
+      - run: node Office/tests/u2-browser.mjs
